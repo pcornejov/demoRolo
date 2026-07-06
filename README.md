@@ -46,8 +46,8 @@ npm run dev
 
 El proyecto se despliega en GitHub Pages vía GitHub Actions
 (`.github/workflows/deploy.yml`) al hacer push a `main`. El `base` de Vite
-está configurado como `/demorolo/` en `vite.config.js` para que coincida con
-la URL del repo.
+está configurado como `/demoRolo/` en `vite.config.js` para que coincida con
+la URL del repo (GitHub Pages sirve las rutas respetando mayúsculas/minúsculas).
 
 ```bash
 npm run build
