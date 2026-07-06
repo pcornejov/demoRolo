@@ -7,7 +7,7 @@ import {
 } from '../../utils/imageProcessing'
 import './LogoConverter.css'
 
-function LogoConverter() {
+function LogoConverter({ onLogoReady }) {
   const [originalImage, setOriginalImage] = useState(null)
   const [originalSrc, setOriginalSrc] = useState(null)
   const [hasTransparency, setHasTransparency] = useState(true)
@@ -41,7 +41,8 @@ function LogoConverter() {
       hasTransparency,
     })
     setProcessedSrc(dataUrl)
-  }, [originalImage, threshold, colorId, hasTransparency, selectedColor.hex])
+    onLogoReady?.(dataUrl)
+  }, [originalImage, threshold, colorId, hasTransparency, selectedColor.hex, onLogoReady])
 
   function handleDownload() {
     if (!processedSrc) return
@@ -54,10 +55,7 @@ function LogoConverter() {
   return (
     <div className="logo-converter">
       <header className="logo-converter__header">
-        <h1>Simulador de Vasos Personalizados</h1>
-        <p className="logo-converter__subtitle">
-          Fase 1 — Conversión de logo a 1 color
-        </p>
+        <h2 className="logo-converter__title">Fase 1 — Conversión de logo a 1 color</h2>
       </header>
 
       <div className="logo-converter__layout">
