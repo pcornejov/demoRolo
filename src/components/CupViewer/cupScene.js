@@ -89,6 +89,10 @@ export class CupScene {
     this.scene.add(this.bottomMesh)
   }
 
+  setCupColor(hex) {
+    this.cupMaterial.color.set(hex)
+  }
+
   // Reemplaza el set de capas (logo / patrón / texto) y recompone la
   // escena. Las texturas se cachean por capa para no regenerarlas en cada
   // ajuste de posición/escala (solo cuando cambia su contenido real).
@@ -167,6 +171,7 @@ export class CupScene {
 
     for (const layer of ordered) {
       if (layer.type === 'logo') {
+        if (!layer.src) continue
         const entry = this._ensureLogoTexture(layer)
         if (entry.texture) this._addDecalMesh(layer, entry.texture, entry.aspect, 1)
       } else if (layer.type === 'text') {

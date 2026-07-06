@@ -1,5 +1,6 @@
 import { FONT_OPTIONS } from '../../utils/fonts'
 import { PATTERN_ICONS } from '../../utils/patternIcons'
+import { LOGO_COLORS } from '../../utils/imageProcessing'
 import './LayerEditor.css'
 
 const TYPE_LABELS = { logo: 'Logo', pattern: 'Patrón', text: 'Texto' }
@@ -12,6 +13,7 @@ function LayerEditor({
   onAddText,
   onRemoveLayer,
   onUpdateLayer,
+  onLogoFileChange,
 }) {
   const selectedLayer = layers.find((l) => l.id === selectedLayerId) ?? null
 
@@ -20,16 +22,17 @@ function LayerEditor({
     onUpdateLayer(selectedLayer.id, fields)
   }
 
+  function handleLogoFile(e) {
+    const file = e.target.files?.[0]
+    if (file) onLogoFileChange(file)
+  }
+
+  const showTransformControls = selectedLayer && (selectedLayer.type !== 'logo' || selectedLayer.rawImage)
+
   return (
     <div className="layer-editor">
       <div className="layer-editor__list-section">
         <h3>Capas</h3>
-
-        {layers.length === 0 && (
-          <p className="layer-editor__empty">
-            Aún no hay capas. Sube un logo en la Fase 1, o agrega un patrón o texto.
-          </p>
-        )}
 
         <ul className="layer-editor__list">
           {layers.map((layer) => (
@@ -75,6 +78,65 @@ function LayerEditor({
       {selectedLayer && (
         <div className="layer-editor__controls">
           <h3>Ajustes — {TYPE_LABELS[selectedLayer.type]}</h3>
+
+          {selectedLayer.type === 'logo' && (
+            <>
+              <label className="layer-editor__field">
+                <span>Sube tu logo (PNG con transparencia o JPG)</span>
+                <input type="file" accept="image/png,image/jpeg" onChange={handleLogoFile} />
+              </label>
+
+              {selectedLayer.fileName && (
+                <p className="layer-editor__hint-text">
+                  {selectedLayer.fileName} —{' '}
+                  {selectedLayer.hasTransparency
+                    ? 'transparencia detectada'
+                    : 'sin transparencia (se usará el brillo del fondo)'}
+                </p>
+              )}
+
+              {selectedLayer.rawImage && (
+                <>
+                  <label className="layer-editor__field">
+                    <span>Color del logo</span>
+                    <div className="layer-editor__colors">
+                      {LOGO_COLORS.map((color) => (
+                        <button
+                          key={color.id}
+                          type="button"
+                          className={
+                            'layer-editor__swatch' +
+                            (color.hex === selectedLayer.colorHex ? ' layer-editor__swatch--active' : '')
+                          }
+                          style={{ backgroundColor: color.hex }}
+                          title={color.label}
+                          onClick={() => patch({ colorHex: color.hex })}
+                        >
+                          <span className="sr-only">{color.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </label>
+
+                  <label className="layer-editor__field">
+                    <span>
+                      Umbral ({selectedLayer.threshold}){' '}
+                      {selectedLayer.hasTransparency
+                        ? '— sensibilidad de transparencia'
+                        : '— qué tan claro es el fondo a quitar'}
+                    </span>
+                    <input
+                      type="range"
+                      min="0"
+                      max="255"
+                      value={selectedLayer.threshold}
+                      onChange={(e) => patch({ threshold: Number(e.target.value) })}
+                    />
+                  </label>
+                </>
+              )}
+            </>
+          )}
 
           {selectedLayer.type === 'pattern' && (
             <>
@@ -169,51 +231,55 @@ function LayerEditor({
             </>
           )}
 
-          <label className="layer-editor__field">
-            <span>Posición horizontal (gira alrededor del vaso)</span>
-            <input
-              type="range"
-              min="-180"
-              max="180"
-              value={selectedLayer.angleDeg}
-              onChange={(e) => patch({ angleDeg: Number(e.target.value) })}
-            />
-          </label>
+          {showTransformControls && (
+            <>
+              <label className="layer-editor__field">
+                <span>Posición horizontal (gira alrededor del vaso)</span>
+                <input
+                  type="range"
+                  min="-180"
+                  max="180"
+                  value={selectedLayer.angleDeg}
+                  onChange={(e) => patch({ angleDeg: Number(e.target.value) })}
+                />
+              </label>
 
-          <label className="layer-editor__field">
-            <span>Posición vertical</span>
-            <input
-              type="range"
-              min="0.15"
-              max="0.85"
-              step="0.01"
-              value={selectedLayer.heightRatio}
-              onChange={(e) => patch({ heightRatio: Number(e.target.value) })}
-            />
-          </label>
+              <label className="layer-editor__field">
+                <span>Posición vertical</span>
+                <input
+                  type="range"
+                  min="0.15"
+                  max="0.85"
+                  step="0.01"
+                  value={selectedLayer.heightRatio}
+                  onChange={(e) => patch({ heightRatio: Number(e.target.value) })}
+                />
+              </label>
 
-          <label className="layer-editor__field">
-            <span>Tamaño</span>
-            <input
-              type="range"
-              min="0.3"
-              max="2"
-              step="0.05"
-              value={selectedLayer.scale}
-              onChange={(e) => patch({ scale: Number(e.target.value) })}
-            />
-          </label>
+              <label className="layer-editor__field">
+                <span>Tamaño</span>
+                <input
+                  type="range"
+                  min="0.3"
+                  max="2"
+                  step="0.05"
+                  value={selectedLayer.scale}
+                  onChange={(e) => patch({ scale: Number(e.target.value) })}
+                />
+              </label>
 
-          <label className="layer-editor__field">
-            <span>Rotación</span>
-            <input
-              type="range"
-              min="-45"
-              max="45"
-              value={selectedLayer.rotationDeg}
-              onChange={(e) => patch({ rotationDeg: Number(e.target.value) })}
-            />
-          </label>
+              <label className="layer-editor__field">
+                <span>Rotación</span>
+                <input
+                  type="range"
+                  min="-45"
+                  max="45"
+                  value={selectedLayer.rotationDeg}
+                  onChange={(e) => patch({ rotationDeg: Number(e.target.value) })}
+                />
+              </label>
+            </>
+          )}
         </div>
       )}
     </div>

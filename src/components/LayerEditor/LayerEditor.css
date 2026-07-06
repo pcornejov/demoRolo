@@ -15,10 +15,10 @@
   color: #374151;
 }
 
-.layer-editor__empty {
-  font-size: 0.8rem;
+.layer-editor__hint-text {
+  font-size: 0.75rem;
   color: #6b7280;
-  margin: 0 0 0.75rem;
+  margin: -0.5rem 0 0;
 }
 
 .layer-editor__list {
@@ -146,4 +146,23 @@
   padding: 0;
   border: 1px solid #d1d5db;
   border-radius: 6px;
+}
+
+.layer-editor__colors {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.layer-editor__swatch {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid #d1d5db;
+  cursor: pointer;
+  padding: 0;
+}
+
+.layer-editor__swatch--active {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.25);
 }

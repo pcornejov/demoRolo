@@ -1,16 +1,26 @@
 import { FONT_OPTIONS } from './fonts'
+import { LOGO_COLORS } from './imageProcessing'
 
 let nextId = 1
 function uid(prefix) {
   return `${prefix}-${nextId++}`
 }
 
-export function createLogoLayer(src) {
+// La capa de logo siempre existe (es el elemento principal): arranca vacía
+// (sin rawImage/src) hasta que el usuario sube un archivo, y luego guarda
+// tanto la imagen original como los parámetros de conversión (color/umbral)
+// para poder reprocesarla en el mismo lugar donde se posiciona en el vaso.
+export function createLogoLayer() {
   return {
     id: 'logo',
     type: 'logo',
     label: 'Logo principal',
-    src,
+    rawImage: null,
+    fileName: '',
+    hasTransparency: true,
+    threshold: 128,
+    colorHex: LOGO_COLORS[1].hex,
+    src: null,
     angleDeg: 0,
     heightRatio: 0.55,
     scale: 1,

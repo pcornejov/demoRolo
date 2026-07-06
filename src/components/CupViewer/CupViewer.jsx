@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { CupScene } from './cupScene'
+import { CUP_COLORS } from '../../utils/cupColors'
 import './CupViewer.css'
 
-function CupViewer({ layers }) {
+function CupViewer({ layers, cupColor, onCupColorChange }) {
   const containerRef = useRef(null)
   const sceneRef = useRef(null)
 
@@ -15,6 +16,10 @@ function CupViewer({ layers }) {
   useEffect(() => {
     sceneRef.current?.setLayers(layers)
   }, [layers])
+
+  useEffect(() => {
+    sceneRef.current?.setCupColor(cupColor)
+  }, [cupColor])
 
   function handleGeneratePreview() {
     const dataUrl = sceneRef.current?.exportImage()
@@ -31,15 +36,43 @@ function CupViewer({ layers }) {
         <div className="cup-viewer__canvas" ref={containerRef} />
         {layers.length === 0 && (
           <p className="cup-viewer__hint">
-            Sube un logo o agrega una capa de patrón/texto para verla aplicada aquí
+            Sube tu logo o agrega una capa de patrón/texto para verla aplicada aquí
           </p>
         )}
       </div>
 
       <aside className="cup-viewer__panel">
+        <div className="cup-viewer__field">
+          <span>Color del vaso</span>
+          <div className="cup-viewer__swatches">
+            {CUP_COLORS.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                className={
+                  'cup-viewer__swatch' + (c.hex === cupColor ? ' cup-viewer__swatch--active' : '')
+                }
+                style={{ backgroundColor: c.hex }}
+                title={c.label}
+                onClick={() => onCupColorChange(c.hex)}
+              >
+                <span className="sr-only">{c.label}</span>
+              </button>
+            ))}
+            <input
+              type="color"
+              className="cup-viewer__color-input"
+              value={cupColor}
+              onChange={(e) => onCupColorChange(e.target.value)}
+              title="Color personalizado"
+            />
+          </div>
+        </div>
+
         <p className="cup-viewer__note">
           Arrastra con el mouse para rotar el vaso y revisar el diseño desde todos los ángulos.
         </p>
+
         <button
           type="button"
           className="cup-viewer__export"
