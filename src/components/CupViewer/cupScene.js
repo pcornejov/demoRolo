@@ -35,6 +35,11 @@ export class CupScene {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     container.appendChild(this.renderer.domElement)
 
+    // Se registra antes de crear OrbitControls para que, al pasar la rueda
+    // sobre una capa, nuestro handler corra primero y pueda cancelar el
+    // zoom de la cámara (mismo elemento => el orden de registro decide).
+    this._setupWheelInterception()
+
     this.controls = new OrbitControls(this.camera, this.renderer.domElement)
     this.controls.enableDamping = true
     this.controls.minDistance = 9
@@ -50,12 +55,136 @@ export class CupScene {
     this._textTextures = new Map()
     this._patternTextures = new Map()
 
+    // Callbacks que asigna React desde afuera para reaccionar a la
+    // interacción directa (arrastrar / escalar) sobre el vaso.
+    this.onSelectLayer = null
+    this.onTransformLayer = null
+
+    this.raycaster = new THREE.Raycaster()
+    this._activePointers = new Map()
+    this._drag = null
+    this._pinch = null
+    this._setupPointerInteraction()
+
     this._resizeObserver = new ResizeObserver(() => this.resize())
     this._resizeObserver.observe(container)
     this.resize()
 
     this._animate = this._animate.bind(this)
     this._raf = requestAnimationFrame(this._animate)
+  }
+
+  _pointerToNDC(e) {
+    const rect = this.renderer.domElement.getBoundingClientRect()
+    return new THREE.Vector2(
+      ((e.clientX - rect.left) / rect.width) * 2 - 1,
+      -((e.clientY - rect.top) / rect.height) * 2 + 1,
+    )
+  }
+
+  _pickLayerAt(ndc) {
+    this.raycaster.setFromCamera(ndc, this.camera)
+    const hits = this.raycaster.intersectObjects(this._activeBandMeshes, false)
+    return hits.length ? hits[0].object.userData.layerId : null
+  }
+
+  _pickCupPoint(ndc) {
+    this.raycaster.setFromCamera(ndc, this.camera)
+    const hits = this.raycaster.intersectObject(this.cupMesh, false)
+    return hits.length ? hits[0].point : null
+  }
+
+  _pointToTransform(point) {
+    const angleDeg = THREE.MathUtils.radToDeg(Math.atan2(point.x, point.z))
+    const heightRatio = THREE.MathUtils.clamp((point.y + CUP_HEIGHT / 2) / CUP_HEIGHT, 0, 1)
+    return { angleDeg, heightRatio }
+  }
+
+  // Interceptar la rueda antes que OrbitControls: si el cursor está sobre
+  // una capa, la rueda la escala en vez de hacer zoom a la cámara.
+  _setupWheelInterception() {
+    this._onWheel = (e) => {
+      const layerId = this._pickLayerAt(this._pointerToNDC(e))
+      if (!layerId) return
+      const layer = this.layers.find((l) => l.id === layerId)
+      if (!layer) return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      const factor = e.deltaY > 0 ? 0.92 : 1.08
+      const newScale = THREE.MathUtils.clamp(layer.scale * factor, 0.3, 6)
+      this.onTransformLayer?.(layerId, { scale: newScale })
+    }
+    this.renderer.domElement.addEventListener('wheel', this._onWheel, { passive: false })
+  }
+
+  // Arrastrar con un dedo/mouse mueve la capa tocada (posición horizontal
+  // y vertical sobre el vaso); con dos dedos, pellizcar la escala.
+  _setupPointerInteraction() {
+    const dom = this.renderer.domElement
+    dom.style.touchAction = 'none'
+
+    this._onPointerDown = (e) => {
+      this._activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      const ndc = this._pointerToNDC(e)
+
+      if (this._activePointers.size === 2) {
+        const layerId = this._drag?.layerId ?? this._pickLayerAt(ndc)
+        if (layerId) {
+          this._drag = null
+          const [p1, p2] = [...this._activePointers.values()]
+          const startDistance = Math.hypot(p1.x - p2.x, p1.y - p2.y)
+          const layer = this.layers.find((l) => l.id === layerId)
+          this._pinch = { layerId, startDistance, startScale: layer?.scale ?? 1 }
+          this.controls.enabled = false
+        }
+        return
+      }
+
+      const layerId = this._pickLayerAt(ndc)
+      if (!layerId) return
+      dom.setPointerCapture?.(e.pointerId)
+      this._drag = { layerId, pointerId: e.pointerId }
+      this.controls.enabled = false
+      this.onSelectLayer?.(layerId)
+    }
+
+    this._onPointerMove = (e) => {
+      if (this._activePointers.has(e.pointerId)) {
+        this._activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      }
+
+      if (this._pinch && this._activePointers.size === 2) {
+        const [p1, p2] = [...this._activePointers.values()]
+        const distance = Math.hypot(p1.x - p2.x, p1.y - p2.y)
+        const ratio = distance / this._pinch.startDistance
+        const newScale = THREE.MathUtils.clamp(this._pinch.startScale * ratio, 0.3, 6)
+        this.onTransformLayer?.(this._pinch.layerId, { scale: newScale })
+        return
+      }
+
+      if (this._drag && e.pointerId === this._drag.pointerId) {
+        const point = this._pickCupPoint(this._pointerToNDC(e))
+        if (!point) return
+        this.onTransformLayer?.(this._drag.layerId, this._pointToTransform(point))
+      }
+    }
+
+    this._onPointerUp = (e) => {
+      this._activePointers.delete(e.pointerId)
+      if (this._drag && e.pointerId === this._drag.pointerId) {
+        this._drag = null
+        this.controls.enabled = true
+      }
+      if (this._pinch && this._activePointers.size < 2) {
+        this._pinch = null
+        this.controls.enabled = true
+      }
+    }
+
+    dom.addEventListener('pointerdown', this._onPointerDown)
+    dom.addEventListener('pointermove', this._onPointerMove)
+    window.addEventListener('pointerup', this._onPointerUp)
+    window.addEventListener('pointercancel', this._onPointerUp)
   }
 
   _buildLights() {
@@ -306,6 +435,7 @@ export class CupScene {
       roughness: 0.5,
     })
     const mesh = new THREE.Mesh(geometry, material)
+    mesh.userData.layerId = layer.id
     this.scene.add(mesh)
     this._activeBandMeshes.push(mesh)
   }
@@ -333,6 +463,12 @@ export class CupScene {
     cancelAnimationFrame(this._raf)
     this._resizeObserver.disconnect()
     this.controls.dispose()
+    const dom = this.renderer.domElement
+    dom.removeEventListener('wheel', this._onWheel)
+    dom.removeEventListener('pointerdown', this._onPointerDown)
+    dom.removeEventListener('pointermove', this._onPointerMove)
+    window.removeEventListener('pointerup', this._onPointerUp)
+    window.removeEventListener('pointercancel', this._onPointerUp)
     this._clearAllBandMeshes()
     for (const cache of [this._logoTextures, this._textTextures, this._patternTextures]) {
       for (const entry of cache.values()) entry.texture?.dispose()

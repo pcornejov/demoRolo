@@ -1,6 +1,33 @@
 :root {
   color-scheme: light;
   font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+
+  /* Paleta */
+  --color-bg: #f4f5f7;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f7f7f9;
+  --color-border: #e5e7eb;
+  --color-text: #1f2430;
+  --color-text-muted: #6b7280;
+  --color-text-soft: #374151;
+  --color-accent: #2563eb;
+  --color-accent-hover: #1d4ed8;
+  --color-accent-soft: rgba(37, 99, 235, 0.12);
+  --color-danger: #ef4444;
+
+  /* Tipografía */
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.85rem;
+  --font-size-md: 1rem;
+  --font-size-lg: 1.3rem;
+  --font-size-xl: clamp(1.5rem, 4.5vw, 2rem);
+
+  /* Radios, sombras y transiciones compartidas */
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
+  --transition-fast: 150ms ease;
 }
 
 * {
@@ -9,11 +36,18 @@
 
 body {
   margin: 0;
-  background: #ffffff;
+  background: var(--color-bg);
+  color: var(--color-text);
 }
 
 #root {
   min-height: 100vh;
+}
+
+button,
+input,
+select {
+  font-family: inherit;
 }
 
 .sr-only {

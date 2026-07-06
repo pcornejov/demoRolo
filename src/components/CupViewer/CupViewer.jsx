@@ -3,7 +3,7 @@ import { CupScene } from './cupScene'
 import { CUP_COLORS } from '../../utils/cupColors'
 import './CupViewer.css'
 
-function CupViewer({ layers, cupColor, onCupColorChange }) {
+function CupViewer({ layers, cupColor, onCupColorChange, onSelectLayer, onUpdateLayer }) {
   const containerRef = useRef(null)
   const sceneRef = useRef(null)
 
@@ -12,6 +12,12 @@ function CupViewer({ layers, cupColor, onCupColorChange }) {
     sceneRef.current = scene
     return () => scene.dispose()
   }, [])
+
+  useEffect(() => {
+    if (!sceneRef.current) return
+    sceneRef.current.onSelectLayer = onSelectLayer
+    sceneRef.current.onTransformLayer = onUpdateLayer
+  }, [onSelectLayer, onUpdateLayer])
 
   useEffect(() => {
     sceneRef.current?.setLayers(layers)
@@ -70,7 +76,9 @@ function CupViewer({ layers, cupColor, onCupColorChange }) {
         </div>
 
         <p className="cup-viewer__note">
-          Arrastra con el mouse para rotar el vaso y revisar el diseño desde todos los ángulos.
+          Tocá y arrastrá un logo, patrón o texto sobre el vaso para moverlo; usá la rueda del
+          mouse (o pellizcá con dos dedos) sobre él para agrandarlo o achicarlo. Arrastrá el fondo
+          del vaso para rotarlo y verlo desde todos los ángulos.
         </p>
 
         <button

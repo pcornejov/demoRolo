@@ -87,7 +87,13 @@ function App() {
           onUpdateLayer={handleUpdateLayer}
           onLogoFileChange={handleLogoFileChange}
         />
-        <CupViewer layers={visibleLayers} cupColor={cupColor} onCupColorChange={setCupColor} />
+        <CupViewer
+          layers={visibleLayers}
+          cupColor={cupColor}
+          onCupColorChange={setCupColor}
+          onSelectLayer={setSelectedLayerId}
+          onUpdateLayer={handleUpdateLayer}
+        />
       </div>
     </div>
   )
