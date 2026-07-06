@@ -6,7 +6,7 @@
   min-width: 0;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 900px) {
   .cup-viewer {
     grid-template-columns: 1fr;
   }
@@ -20,7 +20,7 @@
 
 .cup-viewer__canvas {
   width: 100%;
-  height: 520px;
+  height: clamp(320px, 58vh, 520px);
   background: #e9eaee;
 }
 
@@ -51,6 +51,24 @@
   padding: 1.25rem;
 }
 
+@media (max-width: 900px) {
+  .cup-viewer__panel {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .cup-viewer__note {
+    order: 3;
+    width: 100%;
+  }
+
+  .cup-viewer__export {
+    margin-top: 0;
+  }
+}
+
 .cup-viewer__field {
   display: flex;
   flex-direction: column;
@@ -68,12 +86,13 @@
 }
 
 .cup-viewer__swatch {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   border: 2px solid #d1d5db;
   cursor: pointer;
   padding: 0;
+  flex-shrink: 0;
 }
 
 .cup-viewer__swatch--active {
@@ -82,13 +101,14 @@
 }
 
 .cup-viewer__color-input {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   border: none;
   border-radius: 50%;
   overflow: hidden;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .cup-viewer__note {
@@ -106,6 +126,7 @@
   padding: 0.65rem 1rem;
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .cup-viewer__export:disabled {

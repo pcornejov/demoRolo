@@ -1,6 +1,5 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js'
 import { createPatternCanvas, createTextCanvas } from '../../utils/canvasTextures'
 
 // Proporciones de un vaso térmico/tumbler: más ancho arriba que abajo.
@@ -8,10 +7,19 @@ const CUP_RADIUS_TOP = 3.6
 const CUP_RADIUS_BOTTOM = 2.7
 const CUP_HEIGHT = 9
 const CUP_SEGMENTS = 64
+const CUP_RADIUS_DELTA = CUP_RADIUS_TOP - CUP_RADIUS_BOTTOM
+
+// Tamaño de banda (en ratio de alto de vaso) para escala = 1.
+const BASE_VERTICAL_RATIO = 2.6 / CUP_HEIGHT
+const BAND_RADIAL_OFFSET = 0.02
+
+function radiusAt(t) {
+  return CUP_RADIUS_BOTTOM + CUP_RADIUS_DELTA * t
+}
 
 // Gestiona la escena Three.js del vaso: geometría, luces, controles de
-// órbita y las capas (logo / texto / patrón) proyectadas como decals sobre
-// la superficie curva. Es una clase JS "vanilla" (no un hook) para mantener
+// órbita y las capas (logo / texto / patrón) proyectadas sobre la
+// superficie curva. Es una clase JS "vanilla" (no un hook) para mantener
 // el ciclo de vida imperativo de Three.js separado de React.
 export class CupScene {
   constructor(container) {
@@ -37,7 +45,7 @@ export class CupScene {
     this._buildCup()
 
     this.layers = []
-    this._activeDecalMeshes = []
+    this._activeBandMeshes = []
     this._logoTextures = new Map()
     this._textTextures = new Map()
     this._patternTextures = new Map()
@@ -107,7 +115,7 @@ export class CupScene {
         }
       }
     }
-    this._rebuildAllDecals()
+    this._rebuildAllBands()
   }
 
   _ensureLogoTexture(layer) {
@@ -120,7 +128,7 @@ export class CupScene {
       texture.colorSpace = THREE.SRGBColorSpace
       entry.texture = texture
       entry.aspect = texture.image.width / texture.image.height
-      this._rebuildAllDecals()
+      this._rebuildAllBands()
     })
     return entry
   }
@@ -139,11 +147,11 @@ export class CupScene {
   }
 
   _ensurePatternTexture(layer) {
-    const key = `${layer.icon}|${layer.color}`
+    const key = `${layer.icon}|${layer.color}|${layer.rotationDeg}`
     const cached = this._patternTextures.get(layer.id)
     if (cached && cached.key === key) return cached
     cached?.texture?.dispose()
-    const canvas = createPatternCanvas({ iconId: layer.icon, color: layer.color })
+    const canvas = createPatternCanvas({ iconId: layer.icon, color: layer.color, rotationDeg: layer.rotationDeg })
     const texture = new THREE.CanvasTexture(canvas)
     texture.colorSpace = THREE.SRGBColorSpace
     const entry = { key, texture, aspect: 1 }
@@ -151,19 +159,19 @@ export class CupScene {
     return entry
   }
 
-  _clearAllDecalMeshes() {
-    for (const mesh of this._activeDecalMeshes) {
+  _clearAllBandMeshes() {
+    for (const mesh of this._activeBandMeshes) {
       this.scene.remove(mesh)
       mesh.geometry.dispose()
       mesh.material.dispose()
     }
-    this._activeDecalMeshes = []
+    this._activeBandMeshes = []
   }
 
   // El logo siempre se dibuja al final (encima) porque es "el elemento
   // principal"; patrón y texto se proyectan antes, debajo de él.
-  _rebuildAllDecals() {
-    this._clearAllDecalMeshes()
+  _rebuildAllBands() {
+    this._clearAllBandMeshes()
     const ordered = [
       ...this.layers.filter((l) => l.type !== 'logo'),
       ...this.layers.filter((l) => l.type === 'logo'),
@@ -173,55 +181,124 @@ export class CupScene {
       if (layer.type === 'logo') {
         if (!layer.src) continue
         const entry = this._ensureLogoTexture(layer)
-        if (entry.texture) this._addDecalMesh(layer, entry.texture, entry.aspect, 1)
+        if (!entry.texture) continue
+        this._addBandMesh(layer, entry.texture, entry.aspect, 1, {
+          repeatEnabled: layer.repeatEnabled,
+          repeatCount: layer.repeatCount,
+        })
       } else if (layer.type === 'text') {
         if (!layer.text?.trim()) continue
         const entry = this._ensureTextTexture(layer)
-        this._addDecalMesh(layer, entry.texture, entry.aspect, 1)
+        this._addBandMesh(layer, entry.texture, entry.aspect, 1)
       } else if (layer.type === 'pattern') {
         const entry = this._ensurePatternTexture(layer)
-        const count = Math.max(1, Math.round(layer.repeticiones || 8))
-        for (let i = 0; i < count; i++) {
-          const angleDeg = layer.angleDeg + (360 / count) * i
-          this._addDecalMesh({ ...layer, angleDeg }, entry.texture, entry.aspect, layer.opacity ?? 1)
-        }
+        this._addBandMesh(layer, entry.texture, 1, layer.opacity ?? 1, {
+          repeatEnabled: true,
+          repeatCount: Math.max(1, Math.round(layer.repeticiones || 8)),
+        })
       }
     }
   }
 
-  // Ubica una capa sobre la superficie curva del vaso: lanza un rayo
-  // horizontal desde afuera hacia el eje del vaso a la altura/ángulo
-  // pedidos, y usa el punto + normal de impacto para orientar el decal.
-  _addDecalMesh(layer, texture, aspect, opacity) {
-    const { angleDeg, heightRatio, scale, rotationDeg = 0 } = layer
-    const theta = THREE.MathUtils.degToRad(angleDeg)
-    const y = -CUP_HEIGHT / 2 + heightRatio * CUP_HEIGHT
-    const rayRadius = Math.max(CUP_RADIUS_TOP, CUP_RADIUS_BOTTOM) + 5
+  // Calcula el ancho angular y alto (en ratio de vaso) de una banda.
+  // El ancho se deriva del aspect ratio real de la textura para que no se
+  // vea estirada: mientras más grande la escala, más se extiende alrededor
+  // del vaso (hasta cubrirlo por completo) en vez de cortarse.
+  _computeBandDims({ aspect, scale, heightRatio, repeatEnabled }) {
+    const verticalRatio = THREE.MathUtils.clamp(BASE_VERTICAL_RATIO * scale, 0.04, 3)
+    if (repeatEnabled) {
+      return { verticalRatio, angularWidthDeg: 360 }
+    }
+    const worldHeight = verticalRatio * CUP_HEIGHT
+    const worldWidth = worldHeight * aspect
+    const bandRadius = radiusAt(THREE.MathUtils.clamp(heightRatio, 0, 1))
+    const angularWidthRad = worldWidth / bandRadius
+    const angularWidthDeg = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(angularWidthRad), 4, 360)
+    return { verticalRatio, angularWidthDeg }
+  }
 
-    // theta=0 apunta hacia +Z (de frente a la cámara por defecto).
-    const origin = new THREE.Vector3(rayRadius * Math.sin(theta), y, rayRadius * Math.cos(theta))
-    const direction = new THREE.Vector3(-Math.sin(theta), 0, -Math.cos(theta)).normalize()
-    const raycaster = new THREE.Raycaster(origin, direction, 0, rayRadius * 2)
-    const hits = raycaster.intersectObject(this.cupMesh)
-    if (!hits.length) return
-    const hit = hits[0]
+  // Construye una franja curva pegada a la superficie del vaso (misma
+  // fórmula que su CylinderGeometry), en vez de proyectar un decal plano:
+  // así el contenido siempre sigue la curvatura real sin cortarse al
+  // crecer, y puede envolver el vaso por completo si el ancho llega a 360°.
+  _buildBandGeometry({ centerAngleDeg, heightRatio, angularWidthDeg, verticalRatio }) {
+    const centerTheta = THREE.MathUtils.degToRad(centerAngleDeg)
+    const angularWidthRad = THREE.MathUtils.degToRad(Math.min(angularWidthDeg, 360))
+    const tCenter = heightRatio
+    const tMin = tCenter - verticalRatio / 2
+    const tMax = tCenter + verticalRatio / 2
 
-    const normalMatrix = new THREE.Matrix3().getNormalMatrix(this.cupMesh.matrixWorld)
-    const worldNormal = hit.face.normal.clone().applyMatrix3(normalMatrix).normalize()
+    const segX = Math.max(4, Math.min(128, Math.round(THREE.MathUtils.radToDeg(angularWidthRad) / 5)))
 
-    const helper = new THREE.Object3D()
-    helper.position.copy(hit.point)
-    helper.lookAt(hit.point.clone().add(worldNormal))
-    helper.rotateZ(THREE.MathUtils.degToRad(rotationDeg))
+    const positions = []
+    const normals = []
+    const uvs = []
 
-    const baseHeight = 2.6 * scale
-    const size = new THREE.Vector3(baseHeight * aspect, baseHeight, 2.5)
+    for (let i = 0; i <= segX; i++) {
+      const u = i / segX
+      const theta = centerTheta - angularWidthRad / 2 + u * angularWidthRad
+      const sinT = Math.sin(theta)
+      const cosT = Math.cos(theta)
 
-    const geometry = new DecalGeometry(this.cupMesh, helper.position, helper.rotation, size)
+      // Normal real de un tronco de cono (perpendicular a las tangentes
+      // angular y vertical de su superficie), no una aproximación radial.
+      const normal = new THREE.Vector3(CUP_HEIGHT * sinT, -CUP_RADIUS_DELTA, CUP_HEIGHT * cosT).normalize()
+
+      for (const t of [tMin, tMax]) {
+        const tClamped = THREE.MathUtils.clamp(t, -1, 2)
+        const radius = radiusAt(tClamped) + BAND_RADIAL_OFFSET
+        const y = -CUP_HEIGHT / 2 + tClamped * CUP_HEIGHT
+        positions.push(radius * sinT, y, radius * cosT)
+        normals.push(normal.x, normal.y, normal.z)
+        uvs.push(u, t === tMin ? 0 : 1)
+      }
+    }
+
+    const indices = []
+    for (let i = 0; i < segX; i++) {
+      const a = i * 2
+      const b = a + 1
+      const c = a + 2
+      const d = a + 3
+      indices.push(a, c, b, c, d, b)
+    }
+
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+    geometry.setIndex(indices)
+    return geometry
+  }
+
+  _addBandMesh(layer, texture, aspect, opacity, { repeatEnabled = false, repeatCount = 1 } = {}) {
+    const { verticalRatio, angularWidthDeg } = this._computeBandDims({
+      aspect,
+      scale: layer.scale,
+      heightRatio: layer.heightRatio,
+      repeatEnabled,
+    })
+
+    if (repeatEnabled) {
+      texture.wrapS = THREE.RepeatWrapping
+      texture.repeat.set(repeatCount, 1)
+    } else {
+      texture.wrapS = THREE.ClampToEdgeWrapping
+      texture.repeat.set(1, 1)
+    }
+    texture.needsUpdate = true
+
+    const geometry = this._buildBandGeometry({
+      centerAngleDeg: layer.angleDeg,
+      heightRatio: layer.heightRatio,
+      angularWidthDeg,
+      verticalRatio,
+    })
     const material = new THREE.MeshStandardMaterial({
       map: texture,
       transparent: true,
       opacity,
+      side: THREE.DoubleSide,
       depthTest: true,
       depthWrite: false,
       polygonOffset: true,
@@ -230,7 +307,7 @@ export class CupScene {
     })
     const mesh = new THREE.Mesh(geometry, material)
     this.scene.add(mesh)
-    this._activeDecalMeshes.push(mesh)
+    this._activeBandMeshes.push(mesh)
   }
 
   resize() {
@@ -256,7 +333,7 @@ export class CupScene {
     cancelAnimationFrame(this._raf)
     this._resizeObserver.disconnect()
     this.controls.dispose()
-    this._clearAllDecalMeshes()
+    this._clearAllBandMeshes()
     for (const cache of [this._logoTextures, this._textTextures, this._patternTextures]) {
       for (const entry of cache.values()) entry.texture?.dispose()
     }

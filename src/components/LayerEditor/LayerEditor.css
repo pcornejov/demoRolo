@@ -9,6 +9,12 @@
   flex-shrink: 0;
 }
 
+@media (max-width: 480px) {
+  .layer-editor {
+    padding: 1rem;
+  }
+}
+
 .layer-editor h3 {
   font-size: 0.95rem;
   margin: 0 0 0.75rem;
@@ -69,7 +75,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 170px;
+  max-width: 100%;
 }
 
 .layer-editor__item-remove {
@@ -132,6 +138,19 @@
   width: 100%;
 }
 
+.layer-editor__field--checkbox {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.layer-editor__field--checkbox input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+
 .layer-editor__field input[type='text'],
 .layer-editor__field select {
   font-weight: 400;
@@ -151,6 +170,7 @@
 .layer-editor__colors {
   display: flex;
   gap: 0.5rem;
+  flex-wrap: wrap;
 }
 
 .layer-editor__swatch {
@@ -165,4 +185,14 @@
 .layer-editor__swatch--active {
   border-color: #2563eb;
   box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.25);
+}
+
+.layer-editor__colors input[type='color'].layer-editor__color-input {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  overflow: hidden;
+  cursor: pointer;
 }

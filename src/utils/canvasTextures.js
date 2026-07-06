@@ -23,12 +23,15 @@ export function createTextCanvas({ text, font, color }) {
   return canvas
 }
 
-export function createPatternCanvas({ iconId, color }) {
+export function createPatternCanvas({ iconId, color, rotationDeg = 0 }) {
   const size = 256
   const canvas = document.createElement('canvas')
   canvas.width = size
   canvas.height = size
   const ctx = canvas.getContext('2d')
+  ctx.translate(size / 2, size / 2)
+  ctx.rotate((rotationDeg * Math.PI) / 180)
+  ctx.translate(-size / 2, -size / 2)
   const icon = PATTERN_ICONS.find((i) => i.id === iconId) ?? PATTERN_ICONS[0]
   icon.draw(ctx, size, color)
   return canvas

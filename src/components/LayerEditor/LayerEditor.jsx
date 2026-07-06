@@ -115,6 +115,13 @@ function LayerEditor({
                           <span className="sr-only">{color.label}</span>
                         </button>
                       ))}
+                      <input
+                        type="color"
+                        className="layer-editor__color-input"
+                        value={selectedLayer.colorHex}
+                        onChange={(e) => patch({ colorHex: e.target.value })}
+                        title="Color personalizado"
+                      />
                     </div>
                   </label>
 
@@ -133,6 +140,29 @@ function LayerEditor({
                       onChange={(e) => patch({ threshold: Number(e.target.value) })}
                     />
                   </label>
+
+                  <label className="layer-editor__field layer-editor__field--checkbox">
+                    <input
+                      type="checkbox"
+                      checked={selectedLayer.repeatEnabled}
+                      onChange={(e) => patch({ repeatEnabled: e.target.checked })}
+                    />
+                    <span>Repetir alrededor del vaso</span>
+                  </label>
+
+                  {selectedLayer.repeatEnabled && (
+                    <label className="layer-editor__field">
+                      <span>Repeticiones ({selectedLayer.repeatCount})</span>
+                      <input
+                        type="range"
+                        min="2"
+                        max="24"
+                        step="1"
+                        value={selectedLayer.repeatCount}
+                        onChange={(e) => patch({ repeatCount: Number(e.target.value) })}
+                      />
+                    </label>
+                  )}
                 </>
               )}
             </>
@@ -257,27 +287,32 @@ function LayerEditor({
               </label>
 
               <label className="layer-editor__field">
-                <span>Tamaño</span>
+                <span>
+                  Tamaño{' '}
+                  {selectedLayer.type !== 'pattern' && '— si crece mucho, se extiende alrededor del vaso'}
+                </span>
                 <input
                   type="range"
                   min="0.3"
-                  max="2"
-                  step="0.05"
+                  max="6"
+                  step="0.1"
                   value={selectedLayer.scale}
                   onChange={(e) => patch({ scale: Number(e.target.value) })}
                 />
               </label>
 
-              <label className="layer-editor__field">
-                <span>Rotación</span>
-                <input
-                  type="range"
-                  min="-45"
-                  max="45"
-                  value={selectedLayer.rotationDeg}
-                  onChange={(e) => patch({ rotationDeg: Number(e.target.value) })}
-                />
-              </label>
+              {selectedLayer.type === 'pattern' && (
+                <label className="layer-editor__field">
+                  <span>Rotación</span>
+                  <input
+                    type="range"
+                    min="-45"
+                    max="45"
+                    value={selectedLayer.rotationDeg}
+                    onChange={(e) => patch({ rotationDeg: Number(e.target.value) })}
+                  />
+                </label>
+              )}
             </>
           )}
         </div>

@@ -24,7 +24,8 @@ export function createLogoLayer() {
     angleDeg: 0,
     heightRatio: 0.55,
     scale: 1,
-    rotationDeg: 0,
+    repeatEnabled: false,
+    repeatCount: 8,
   }
 }
 
@@ -55,6 +56,5 @@ export function createTextLayer() {
     angleDeg: 0,
     heightRatio: 0.3,
     scale: 1,
-    rotationDeg: 0,
   }
 }

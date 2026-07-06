@@ -13,13 +13,14 @@
 }
 
 .app__header h1 {
-  font-size: 1.75rem;
+  font-size: clamp(1.35rem, 4.5vw, 1.75rem);
   margin: 0;
 }
 
 .app__subtitle {
   margin: 0.4rem 0 0;
   color: #6b7280;
+  font-size: clamp(0.85rem, 2.5vw, 1rem);
 }
 
 .app__layout {
@@ -28,12 +29,32 @@
   align-items: flex-start;
 }
 
-@media (max-width: 860px) {
+/* Bajo los ~900px la barra lateral y el vaso 3D ya no caben cómodos uno
+   junto al otro: se apilan, mostrando primero el vaso (el resultado
+   visual) y debajo el editor de capas (los controles). */
+@media (max-width: 900px) {
+  .app {
+    padding: 1.5rem 1rem 2.5rem;
+    gap: 1.5rem;
+  }
+
   .app__layout {
     flex-direction: column;
   }
 
-  .layer-editor {
+  .app__layout .cup-viewer {
+    order: 1;
     width: 100%;
+  }
+
+  .app__layout .layer-editor {
+    order: 2;
+    width: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .app {
+    padding: 1.25rem 0.75rem 2rem;
   }
 }
