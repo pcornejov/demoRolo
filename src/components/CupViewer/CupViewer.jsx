@@ -1,13 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { CupScene } from './cupScene'
 import './CupViewer.css'
 
-function CupViewer({ logoSrc }) {
+function CupViewer({ layers }) {
   const containerRef = useRef(null)
   const sceneRef = useRef(null)
-  const [angleDeg, setAngleDeg] = useState(0)
-  const [heightRatio, setHeightRatio] = useState(0.55)
-  const [scale, setScale] = useState(1)
 
   useEffect(() => {
     const scene = new CupScene(containerRef.current)
@@ -16,14 +13,10 @@ function CupViewer({ logoSrc }) {
   }, [])
 
   useEffect(() => {
-    sceneRef.current?.setLogo(logoSrc)
-  }, [logoSrc])
+    sceneRef.current?.setLayers(layers)
+  }, [layers])
 
-  useEffect(() => {
-    sceneRef.current?.setDecalParams({ angleDeg, heightRatio, scale })
-  }, [angleDeg, heightRatio, scale])
-
-  function handleExport() {
+  function handleGeneratePreview() {
     const dataUrl = sceneRef.current?.exportImage()
     if (!dataUrl) return
     const link = document.createElement('a')
@@ -36,56 +29,24 @@ function CupViewer({ logoSrc }) {
     <div className="cup-viewer">
       <div className="cup-viewer__canvas-wrap">
         <div className="cup-viewer__canvas" ref={containerRef} />
-        {!logoSrc && (
+        {layers.length === 0 && (
           <p className="cup-viewer__hint">
-            Sube y procesa un logo en la Fase 1 para verlo aplicado aquí
+            Sube un logo o agrega una capa de patrón/texto para verla aplicada aquí
           </p>
         )}
       </div>
 
       <aside className="cup-viewer__panel">
-        <label className="cup-viewer__field">
-          <span>Posición horizontal (gira alrededor del vaso)</span>
-          <input
-            type="range"
-            min="-180"
-            max="180"
-            value={angleDeg}
-            onChange={(e) => setAngleDeg(Number(e.target.value))}
-          />
-        </label>
-
-        <label className="cup-viewer__field">
-          <span>Posición vertical</span>
-          <input
-            type="range"
-            min="0.15"
-            max="0.85"
-            step="0.01"
-            value={heightRatio}
-            onChange={(e) => setHeightRatio(Number(e.target.value))}
-          />
-        </label>
-
-        <label className="cup-viewer__field">
-          <span>Tamaño del logo</span>
-          <input
-            type="range"
-            min="0.4"
-            max="2"
-            step="0.05"
-            value={scale}
-            onChange={(e) => setScale(Number(e.target.value))}
-          />
-        </label>
-
+        <p className="cup-viewer__note">
+          Arrastra con el mouse para rotar el vaso y revisar el diseño desde todos los ángulos.
+        </p>
         <button
           type="button"
           className="cup-viewer__export"
-          onClick={handleExport}
-          disabled={!logoSrc}
+          onClick={handleGeneratePreview}
+          disabled={layers.length === 0}
         >
-          Exportar vista previa (PNG)
+          Generar vista previa (PNG)
         </button>
       </aside>
     </div>

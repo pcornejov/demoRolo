@@ -2,6 +2,8 @@
   display: grid;
   grid-template-columns: 1fr 260px;
   gap: 1.25rem;
+  flex: 1;
+  min-width: 0;
 }
 
 @media (max-width: 720px) {
@@ -49,16 +51,10 @@
   padding: 1.25rem;
 }
 
-.cup-viewer__field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+.cup-viewer__note {
   font-size: 0.85rem;
-  font-weight: 600;
-}
-
-.cup-viewer__field input[type='range'] {
-  width: 100%;
+  color: #6b7280;
+  margin: 0;
 }
 
 .cup-viewer__export {

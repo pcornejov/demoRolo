@@ -1,5 +1,5 @@
 .app {
-  max-width: 960px;
+  max-width: 1240px;
   margin: 0 auto;
   padding: 2rem 1.5rem 3rem;
   color: #1f2430;
@@ -22,4 +22,20 @@
   margin: 0 0 1rem;
   color: #374151;
   text-align: center;
+}
+
+.app__phase3-layout {
+  display: flex;
+  gap: 1.25rem;
+  align-items: flex-start;
+}
+
+@media (max-width: 860px) {
+  .app__phase3-layout {
+    flex-direction: column;
+  }
+
+  .layer-editor {
+    width: 100%;
+  }
 }

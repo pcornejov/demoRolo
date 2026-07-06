@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js'
+import { createPatternCanvas, createTextCanvas } from '../../utils/canvasTextures'
 
 // Proporciones de un vaso térmico/tumbler: más ancho arriba que abajo.
 const CUP_RADIUS_TOP = 3.6
@@ -9,8 +10,9 @@ const CUP_HEIGHT = 9
 const CUP_SEGMENTS = 64
 
 // Gestiona la escena Three.js del vaso: geometría, luces, controles de
-// órbita y el decal del logo. Es una clase JS "vanilla" (no un hook) para
-// mantener el ciclo de vida imperativo de Three.js separado de React.
+// órbita y las capas (logo / texto / patrón) proyectadas como decals sobre
+// la superficie curva. Es una clase JS "vanilla" (no un hook) para mantener
+// el ciclo de vida imperativo de Three.js separado de React.
 export class CupScene {
   constructor(container) {
     this.container = container
@@ -34,10 +36,11 @@ export class CupScene {
     this._buildLights()
     this._buildCup()
 
-    this.logoTexture = null
-    this.logoAspect = 1
-    this.decalMesh = null
-    this.decalParams = { angleDeg: 0, heightRatio: 0.55, scale: 1 }
+    this.layers = []
+    this._activeDecalMeshes = []
+    this._logoTextures = new Map()
+    this._textTextures = new Map()
+    this._patternTextures = new Map()
 
     this._resizeObserver = new ResizeObserver(() => this.resize())
     this._resizeObserver.observe(container)
@@ -86,44 +89,106 @@ export class CupScene {
     this.scene.add(this.bottomMesh)
   }
 
-  setLogo(dataUrl) {
-    if (!dataUrl) {
-      this._clearDecal()
-      this.logoTexture?.dispose()
-      this.logoTexture = null
-      return
+  // Reemplaza el set de capas (logo / patrón / texto) y recompone la
+  // escena. Las texturas se cachean por capa para no regenerarlas en cada
+  // ajuste de posición/escala (solo cuando cambia su contenido real).
+  setLayers(layers) {
+    this.layers = layers
+    const currentIds = new Set(layers.map((l) => l.id))
+    for (const cache of [this._logoTextures, this._textTextures, this._patternTextures]) {
+      for (const id of [...cache.keys()]) {
+        if (!currentIds.has(id)) {
+          cache.get(id).texture?.dispose()
+          cache.delete(id)
+        }
+      }
     }
-    new THREE.TextureLoader().load(dataUrl, (texture) => {
+    this._rebuildAllDecals()
+  }
+
+  _ensureLogoTexture(layer) {
+    const cached = this._logoTextures.get(layer.id)
+    if (cached && cached.key === layer.src) return cached
+    cached?.texture?.dispose()
+    const entry = { key: layer.src, texture: null, aspect: 1 }
+    this._logoTextures.set(layer.id, entry)
+    new THREE.TextureLoader().load(layer.src, (texture) => {
       texture.colorSpace = THREE.SRGBColorSpace
-      this.logoTexture?.dispose()
-      this.logoTexture = texture
-      this.logoAspect = texture.image.width / texture.image.height
-      this._rebuildDecal()
+      entry.texture = texture
+      entry.aspect = texture.image.width / texture.image.height
+      this._rebuildAllDecals()
     })
+    return entry
   }
 
-  setDecalParams(params) {
-    this.decalParams = { ...this.decalParams, ...params }
-    this._rebuildDecal()
+  _ensureTextTexture(layer) {
+    const key = `${layer.text}|${layer.font}|${layer.color}`
+    const cached = this._textTextures.get(layer.id)
+    if (cached && cached.key === key) return cached
+    cached?.texture?.dispose()
+    const canvas = createTextCanvas({ text: layer.text, font: layer.font, color: layer.color })
+    const texture = new THREE.CanvasTexture(canvas)
+    texture.colorSpace = THREE.SRGBColorSpace
+    const entry = { key, texture, aspect: canvas.width / canvas.height }
+    this._textTextures.set(layer.id, entry)
+    return entry
   }
 
-  _clearDecal() {
-    if (this.decalMesh) {
-      this.scene.remove(this.decalMesh)
-      this.decalMesh.geometry.dispose()
-      this.decalMesh.material.dispose()
-      this.decalMesh = null
+  _ensurePatternTexture(layer) {
+    const key = `${layer.icon}|${layer.color}`
+    const cached = this._patternTextures.get(layer.id)
+    if (cached && cached.key === key) return cached
+    cached?.texture?.dispose()
+    const canvas = createPatternCanvas({ iconId: layer.icon, color: layer.color })
+    const texture = new THREE.CanvasTexture(canvas)
+    texture.colorSpace = THREE.SRGBColorSpace
+    const entry = { key, texture, aspect: 1 }
+    this._patternTextures.set(layer.id, entry)
+    return entry
+  }
+
+  _clearAllDecalMeshes() {
+    for (const mesh of this._activeDecalMeshes) {
+      this.scene.remove(mesh)
+      mesh.geometry.dispose()
+      mesh.material.dispose()
+    }
+    this._activeDecalMeshes = []
+  }
+
+  // El logo siempre se dibuja al final (encima) porque es "el elemento
+  // principal"; patrón y texto se proyectan antes, debajo de él.
+  _rebuildAllDecals() {
+    this._clearAllDecalMeshes()
+    const ordered = [
+      ...this.layers.filter((l) => l.type !== 'logo'),
+      ...this.layers.filter((l) => l.type === 'logo'),
+    ]
+
+    for (const layer of ordered) {
+      if (layer.type === 'logo') {
+        const entry = this._ensureLogoTexture(layer)
+        if (entry.texture) this._addDecalMesh(layer, entry.texture, entry.aspect, 1)
+      } else if (layer.type === 'text') {
+        if (!layer.text?.trim()) continue
+        const entry = this._ensureTextTexture(layer)
+        this._addDecalMesh(layer, entry.texture, entry.aspect, 1)
+      } else if (layer.type === 'pattern') {
+        const entry = this._ensurePatternTexture(layer)
+        const count = Math.max(1, Math.round(layer.repeticiones || 8))
+        for (let i = 0; i < count; i++) {
+          const angleDeg = layer.angleDeg + (360 / count) * i
+          this._addDecalMesh({ ...layer, angleDeg }, entry.texture, entry.aspect, layer.opacity ?? 1)
+        }
+      }
     }
   }
 
-  // Ubica el logo sobre la superficie curva del vaso: lanza un rayo
+  // Ubica una capa sobre la superficie curva del vaso: lanza un rayo
   // horizontal desde afuera hacia el eje del vaso a la altura/ángulo
   // pedidos, y usa el punto + normal de impacto para orientar el decal.
-  _rebuildDecal() {
-    if (!this.logoTexture) return
-    this._clearDecal()
-
-    const { angleDeg, heightRatio, scale } = this.decalParams
+  _addDecalMesh(layer, texture, aspect, opacity) {
+    const { angleDeg, heightRatio, scale, rotationDeg = 0 } = layer
     const theta = THREE.MathUtils.degToRad(angleDeg)
     const y = -CUP_HEIGHT / 2 + heightRatio * CUP_HEIGHT
     const rayRadius = Math.max(CUP_RADIUS_TOP, CUP_RADIUS_BOTTOM) + 5
@@ -142,22 +207,25 @@ export class CupScene {
     const helper = new THREE.Object3D()
     helper.position.copy(hit.point)
     helper.lookAt(hit.point.clone().add(worldNormal))
+    helper.rotateZ(THREE.MathUtils.degToRad(rotationDeg))
 
     const baseHeight = 2.6 * scale
-    const size = new THREE.Vector3(baseHeight * this.logoAspect, baseHeight, 2.5)
+    const size = new THREE.Vector3(baseHeight * aspect, baseHeight, 2.5)
 
     const geometry = new DecalGeometry(this.cupMesh, helper.position, helper.rotation, size)
     const material = new THREE.MeshStandardMaterial({
-      map: this.logoTexture,
+      map: texture,
       transparent: true,
+      opacity,
       depthTest: true,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -4,
       roughness: 0.5,
     })
-    this.decalMesh = new THREE.Mesh(geometry, material)
-    this.scene.add(this.decalMesh)
+    const mesh = new THREE.Mesh(geometry, material)
+    this.scene.add(mesh)
+    this._activeDecalMeshes.push(mesh)
   }
 
   resize() {
@@ -183,8 +251,10 @@ export class CupScene {
     cancelAnimationFrame(this._raf)
     this._resizeObserver.disconnect()
     this.controls.dispose()
-    this._clearDecal()
-    this.logoTexture?.dispose()
+    this._clearAllDecalMeshes()
+    for (const cache of [this._logoTextures, this._textTextures, this._patternTextures]) {
+      for (const entry of cache.values()) entry.texture?.dispose()
+    }
     this.cupMesh.geometry.dispose()
     this.bottomMesh.geometry.dispose()
     this.cupMaterial.dispose()
